@@ -419,3 +419,22 @@ Interpretation without overclaiming:
 Threats to validity / follow-up checks:
 Next decision:
 ```
+
+## 12. Implementation updates
+
+### 2026-12-13 — LOR rotation and policy-specific inference
+
+Implemented and verified locally. This entry supersedes the first two implementation findings above for tie-breaking and inference. Separate timing instrumentation remains open.
+
+LOR previously favored higher capacity at equal outstanding counts. This could concentrate low-load traffic on one worker and diverged from the approved rotating baseline. Loading a model also made RR, WRR and LOR pay inference costs and accumulate prediction errors for decisions that used no predictions. These behaviors could distort policy comparisons.
+
+- In `scheduler/algorithm.py`, LOR ranks workers by local outstanding count and then cyclic distance from its cursor. In `scheduler/app.py`, the cursor starts at zero, moves to the worker after each LOR selection and resets with decision state. This skips workers outside the current minimum and keeps RR independent.
+- Only CatBoost, fixed margin and PRAS call the loaded model. Only PRAS computes error allowances. Its score and abstention threshold are unchanged. Baselines return null predicted latency, so the existing history guard skips them. Feature order, immediate local counting, response fields and CSV logging are unchanged.
+- Added route and decision tests in `tests/test_algorithm.py`, package import support and the scheduler's FastAPI dependency in `requirements-local.txt`.
+
+Verification on 2026-12-13
+
+- `python -m pytest -q` in the project virtual environment passed all 15 tests with four FastAPI lifecycle deprecation warnings. Coverage includes changing ties, model calls, local counts, history updates and positive, zero and negative PRS decisions.
+- An isolated Docker run used the existing scheduler image with edited source and trained model mounted read-only. After correcting a nested mount error, three sequential route calls per policy passed (18 total). LOR selected 0, 1, 2. Only predictive requests returned predictions and nine error samples accumulated. Local counts returned to zero.
+
+Worker responses were simulated. This did not test live telemetry, concurrent load or CSV output end to end. The running services and previous results were left intact. Rebuild the scheduler and rerun affected comparisons before interpreting performance. No training or workload settings changed.
