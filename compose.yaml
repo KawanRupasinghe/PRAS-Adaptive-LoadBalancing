@@ -35,7 +35,7 @@ services:
       dockerfile: scheduler/Dockerfile
     environment:
       WORKERS: "http://worker_a:8080,http://worker_b:8080,http://worker_c:8080"
-      CAPACITY_WEIGHTS: "3,2,1"   # DEMO ONLY; replace with independently measured throughput.
+      CAPACITY_WEIGHTS: "2.79,1.94,1" # DEMO ONLY; replace with independently measured throughput.
       MODEL_DIR: "/app/models"
     volumes:
       - ./models:/app/models:ro
