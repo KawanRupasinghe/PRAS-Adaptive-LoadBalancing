@@ -1,0 +1,47 @@
+services:
+  worker_a:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+    environment:
+      WORKER_NAME: "A_fast"
+      ITERATIONS_PER_UNIT: "70000"
+    cpus: 1.00
+    ports:
+      - "8101:8080"
+  worker_b:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+    environment:
+      WORKER_NAME: "B_medium"
+      ITERATIONS_PER_UNIT: "70000"
+    cpus: 0.70
+    ports:
+      - "8102:8080"
+  worker_c:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+    environment:
+      WORKER_NAME: "C_slow"
+      ITERATIONS_PER_UNIT: "70000"
+    cpus: 0.40
+    ports:
+      - "8103:8080"
+  scheduler:
+    build:
+      context: .
+      dockerfile: scheduler/Dockerfile
+    environment:
+      WORKERS: "http://worker_a:8080,http://worker_b:8080,http://worker_c:8080"
+      CAPACITY_WEIGHTS: "3,2,1"   # DEMO ONLY; replace with independently measured throughput.
+      MODEL_DIR: "/app/models"
+    volumes:
+      - ./models:/app/models:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      - worker_a
+      - worker_b
+      - worker_c
