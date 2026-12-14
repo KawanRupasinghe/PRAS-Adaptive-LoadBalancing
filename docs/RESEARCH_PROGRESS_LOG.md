@@ -438,3 +438,100 @@ Verification on 2026-12-13
 - An isolated Docker run used the existing scheduler image with edited source and trained model mounted read-only. After correcting a nested mount error, three sequential route calls per policy passed (18 total). LOR selected 0, 1, 2. Only predictive requests returned predictions and nine error samples accumulated. Local counts returned to zero.
 
 Worker responses were simulated. This did not test live telemetry, concurrent load or CSV output end to end. The running services and previous results were left intact. Rebuild the scheduler and rerun affected comparisons before interpreting performance. No training or workload settings changed.
+\n\n---\n\n## 13. Continued implementation and empirical findings (13–14 December 2026)
+
+**Record update:** 14 December 2026  
+**Scope:** Continuation of the 13 December log above. Entries below are supported by student-provided Terminal outputs and are **exploratory observations, not final or statistically confirmed research findings**. Preserved data files remain on the local machine; this Markdown log is not a replacement for the original CSVs and slowdown event logs.
+
+### 13 December (later) — Fairness correction, mixed-load training and six-policy pilot
+
+**Code:** In the `fix/scheduling-fairness-and-inference` branch, modified LOR to rotate ties among workers with equal local outstanding counts. Restricted CatBoost inference to predictive policies (CatBoost, fixed-margin and PRAS), removing it from RR/WRR/LOR. The earlier code audit's LOR/inference concerns are therefore **resolved in the tested branch**, though independent overhead timing remains pending.
+
+**More representative training collection:** Three RR Poisson datasets with 500 requests each at 20, 30 and 40 req/s (`results/train_rr_20.csv`, `train_rr_30.csv`, `train_rr_40.csv`). One preliminary CatBoost model fitted 1,125 records and used 375 later records for early stopping/error calibration; holdout MAE **13.52 ms**. Per-worker seeded 80th-percentile absolute-error allowances: A **4.200 ms**, B **3.964 ms**, C **59.709 ms**. The calibration/holdout set is not an untouched final test set; the worker-C allowance merits diagnostic analysis.
+
+**Six-policy single-run pilot:** Each policy was evaluated on 300 seeded Poisson requests at 40 req/s. Results are client-side P95 in milliseconds; **one run per policy**, no statistical comparison is justified.
+
+| Policy | RR | WRR | LOR | CatBoost | Fixed margin | PRAS |
+|---|---:|---:|---:|---:|---:|---:|
+| P95 client latency (ms) | 130.69 | 86.27 | 69.81 | 61.25 | 58.44 | 71.08 |
+
+PRAS abstained **96.67%** of the time in this pilot and underperformed both corrected CatBoost and fixed margin. A separate 300-request PRAS diagnostic (seed 404) saw **96.00%** abstention; 12 decisions trusted the predicted best. These results show the algorithm implements both decision branches but do not show that its uncertainty judgments are useful.
+
+### 14 December — Code instrumentation, validation and dashboard
+
+Applied the `scripts/apply_instrumentation.py` patch to `scheduler/app.py` and `scripts/loadgen.py` for richer per-decision observability and comparison diagnostics. **19 automated tests passed** (`python -m pytest -q`), with four nonfatal FastAPI lifecycle deprecation warnings. Validated PRAS decision flags/PRS arithmetic for **300** batch decisions and **600** slowdown decisions; both checks found **zero inconsistencies**. This verifies internal rule consistency, not preference correctness.
+
+Added a Streamlit dashboard reading local `results/*.csv`, offering policy/monitoring/rate/seed filters, comparison plots and diagnostics. A Plotly `numpy.bool` to Python `bool` issue occurred in `dashboard.py`; a code correction was supplied. Do not claim all dashboard panels successfully render until verified in the local browser after the fix.
+
+### 14 December — Thirty randomized-order policy pilot runs
+
+**Experiment design:** WRR, LOR, corrected CatBoost, fixed-margin and PRAS; monitored update intervals **20/100/250 ms**; offered rate **40 req/s**; random seeds **501/502**; **300 requests per run**. The script randomized policy order within each block. All **30 runs completed successfully** (9,000/9,000 requests, no reported failures), with outputs in `results/batch_dec14/` and the experiment manifest.
+
+| Policy | 20 ms: mean run-P95 | 100 ms: mean run-P95 | 250 ms: mean run-P95 |
+|---|---:|---:|---:|
+| WRR | 141.44 | 57.25 | 58.24 |
+| LOR | 80.39 | 78.59 | 70.82 |
+| CatBoost | 77.00 | 58.69 | 54.51 |
+| Fixed margin | 52.17 | 63.59 | 65.30 |
+| PRAS | 57.39 | 60.12 | 63.43 |
+
+*Units: milliseconds. Each cell averages the two separate run-level P95 values, not individual request P95 values pooled across runs.* One WRR run at 20 ms (seed 502) recorded P95 **229.23 ms**, illustrating volatility. Neither consistent PRAS superiority nor a causal monitoring-age trend is established with only two seeds and one physical machine.
+
+### 14 December — Worker B CPU-throttling experiments, four seeds
+
+**Manipulation:** Within test runs, temporarily reduced Worker B CPU quota **0.70 -> 0.20 CPU** for **5 seconds**, beginning **2 seconds** into the trial; controls were run without throttling. Two policies (CatBoost and PRAS), two conditions (control and slowdown), four seeds (**701–704**), **600 requests per run** = **16 runs**, 9,600 requests. Control/slowdown run CSVs and timestamped `.events.json` files are stored in `results/slowdown/`.
+
+**Full-run P95 (ms):**
+
+| Seed | CatBoost control | PRAS control | CatBoost slowdown | PRAS slowdown |
+|---|---:|---:|---:|---:|
+| 701 | 63.57 | 51.78 | 98.58 | 79.35 |
+| 702 | 53.68 | 60.51 | 89.54 | 104.19 |
+| 703 | 64.24 | 67.09 | 106.66 | 188.95 |
+| 704 | 55.69 | 61.25 | 99.76 | 110.67 |
+| Mean | **59.30** | **60.16** | **98.63** | **120.79** |
+| SD across runs | 5.40 | 6.31 | 7.03 | 47.40 |
+
+**Finding:** In the slowdown condition PRAS had a **22.5% higher mean run-level P95** than corrected CatBoost, with greater variability. The favorable seed 701 result was not replicated in seeds 702, 703 or 704. This observation does **not** support a PRAS improvement claim.
+
+**Requests started during the actual CPU-throttling window (P95 ms):**
+
+| Seed | CatBoost | PRAS | CatBoost % assigned to B | PRAS % assigned to B | PRAS full-run abstention |
+|---|---:|---:|---:|---:|---:|
+| 701 | 184.33 | 175.70 | 22.3% | 23.3% | 90.3% |
+| 702 | 172.29 | 255.56 | 20.6% | 16.6% | 91.2% |
+| 703 | 204.69 | 236.37 | 17.6% | 19.6% | 91.3% |
+| 704 | 172.93 | 204.80 | 20.6% | 18.2% | 92.7% |
+
+Queue wait was higher under PRAS in three of the four slowdown-window comparisons. The allocation share to slowed Worker B was similar between methods and does not alone explain the latency difference. These experiments do not identify the true counterfactual fastest worker for each routing decision.
+
+### 14 December — Offline telemetry-feature ablation
+
+Three 500-request RR datasets were evaluated with chronological partitions: **900 train / 300 validation / 300 test**. The test segment has a heavier offered workload than the training segment; treat this as a **distribution-shift stress diagnostic**, not a controlled causal test of information age.
+
+| Model | Test MAE (ms) | Test RMSE (ms) |
+|---|---:|---:|
+| CatBoost using local features only | **26.2548** | **64.4491** |
+| CatBoost using local features plus reported outstanding and report age | 26.6330 | 65.0622 |
+
+In this evaluation, telemetry features increased MAE by **0.3782 ms (~1.44%)**, so added predictive value was **not demonstrated**. Results saved to `results/ablation/ablation_results.json`. The models had the same train/validation/test record partitions but each model selected its own best training iteration. This comparison alone cannot show that stale telemetry is harmful or redundant in all workloads.
+
+**Per-worker test MAE, local-only model:** A 4.0215 ms, B 3.8957 ms, **C 70.8471 ms**. Worker C showed the strongest training-to-testing shift:
+
+| Worker C phase | Mean latency (ms) | P95 latency (ms) | Mean queue wait (ms) | Mean local outstanding |
+|---|---:|---:|---:|---:|
+| Training | 29.39 | 60.67 | 0.44 | 0.04 |
+| Validation | 53.32 | 172.56 | 17.44 | 0.47 |
+| Test | 107.71 | 319.00 | 53.74 | 1.21 |
+
+A large shift in queueing and congestion is a plausible explanation for Worker C's large prediction errors. Stale worker reports have **not** been identified as the cause.
+
+### Summary of current research position and actions
+
+- **Working:** Three CPU-processing Docker workers; central scheduler; six baseline/proposed policies; CatBoost model; PRAS reliability rule; seeded experiment generator; richer logging and a Streamlit dashboard; 19/19 tests passed, 900 PRAS internal decision checks with zero inconsistencies.
+- **Current negative or inconclusive evidence:** PRAS did not consistently outperform corrected CatBoost or fixed-margin fallback; at the four-seed slowdown comparison it underperformed CatBoost on mean run-level P95. Local+telemetry features did not improve offline MAE in the tested distribution shift.
+- **Unresolved scientific risk:** The scheduler already knows its own dispatched-but-unfinished request counts. The research must prove any additional decision-reliability problem remains meaningful beyond this local correction; otherwise the intended PRAS contribution is weak.
+- **Required next work:** Sustainably calibrate system capacity for the approved ~60%/~85% conditions; collect independent training/calibration/validation/test periods; validate PRAS flags via matched replay probes (wrong/correct/ambiguous preferences); establish false-alert rates; isolate PRAS-only overhead; run enough independent seeds and assess uncertainty. Document any scope adjustment with supervisor approval.
+- **Evidence:** Keep original CSVs, seeds, manifests, slowdown event timestamps, model/calibration files, source revisions and Terminal outputs. Screenshots are supplemental evidence, not replacements for reproducible raw records.
+
+**Research integrity note:** All reported numerical values here are from student-provided Terminal outputs. They have not been re-computed from direct access to the local raw experiment CSV files. Avoid claims of statistically significant improvement, a causal staleness effect or PRAS superiority from these exploratory trials.
