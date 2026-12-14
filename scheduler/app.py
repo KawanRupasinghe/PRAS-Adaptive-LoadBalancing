@@ -13,13 +13,17 @@ from catboost import CatBoostRegressor
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from algorithm import SmoothWRR, choose, error_allowance
+if __package__:
+    from .algorithm import SmoothWRR, choose, error_allowance
+else:  # Docker runs app.py as a top-level module.
+    from algorithm import SmoothWRR, choose, error_allowance
 
 app = FastAPI(title="PRAS Research Scheduler", version="prototype-0.1")
 URLS = os.getenv("WORKERS", "http://127.0.0.1:8101,http://127.0.0.1:8102,http://127.0.0.1:8103").split(",")
 WEIGHTS = [float(x) for x in os.getenv("CAPACITY_WEIGHTS", "3,2,1").split(",")]
 assert len(URLS) == len(WEIGHTS) == 3, "This proposal's testbed requires exactly three workers"
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "models"))
+PREDICTIVE_POLICIES = {"catboost", "fixed_margin", "pras"}
 FEATURES = ["worker_idx", "capacity_weight", "units", "local_outstanding", "reported_outstanding", "report_age_ms"]
 
 class RouteRequest(BaseModel):
@@ -45,6 +49,7 @@ class Scheduler:
         self.fixed_margin = 12.0
         self.wrr = SmoothWRR()
         self.rr_index = 0
+        self.lor_index = 0
         self.lock = asyncio.Lock()
         self.model = None
         self.client = None
@@ -130,7 +135,7 @@ async def get_state():
 async def configure(cfg: ConfigRequest):
     if cfg.policy not in {"rr","wrr","lor","catboost","fixed_margin","pras"}:
         raise HTTPException(400, "Unknown policy")
-    if cfg.policy in {"catboost","fixed_margin","pras"} and state.model is None:
+    if cfg.policy in PREDICTIVE_POLICIES and state.model is None:
         raise HTTPException(400, "Train CatBoost first and POST /reload-model")
     async with state.lock:
         if any(state.local):
@@ -140,6 +145,7 @@ async def configure(cfg: ConfigRequest):
         if cfg.reset_decision_state:
             state.wrr = SmoothWRR()
             state.rr_index = 0
+            state.lor_index = 0
             state.errors = [deque(maxlen=50) for _ in range(3)]
     return {"policy":state.policy,"monitoring_ms":state.monitoring_ms,
             "reset_decision_state":cfg.reset_decision_state}
@@ -156,26 +162,48 @@ async def route(request: RouteRequest):
     async with state.lock:
         decision_started = time.perf_counter()
         candidate_features = state.features(request.units)
+        model_inference_started = time.perf_counter()
         model_preds = ([float(x) for x in state.model.predict([[r[f] for f in FEATURES] for r in candidate_features])]
-                       if state.model is not None else None)
-        allowances = [error_allowance(history,cal) for history,cal in zip(state.errors,state.calibration)]
+                       if state.policy in PREDICTIVE_POLICIES and state.model is not None else None)
+        model_inference_ms = ((time.perf_counter() - model_inference_started) * 1000
+                              if model_preds is not None else 0.0)
+        allowances = None
+        if state.policy == "pras":
+            allowances = [error_allowance(history,cal) for history,cal in zip(state.errors,state.calibration)]
+        cursor = state.lor_index if state.policy == "lor" else state.rr_index
         try:
+            selection_started = time.perf_counter()
             choice = choose(state.policy, model_preds, state.local, WEIGHTS, state.wrr,
-                            state.rr_index, allowances, state.fixed_margin)
+                            cursor, allowances, state.fixed_margin)
+            selection_only_ms = (time.perf_counter() - selection_started) * 1000
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         selected = choice.worker
+        if state.policy == "lor":
+            state.lor_index = (selected + 1) % len(WEIGHTS)
         state.rr_index += 1
         state.local[selected] += 1  # IMPORTANT: count immediately, before request is sent.
         decision_overhead_ms = (time.perf_counter() - decision_started)*1000
         outgoing_features = candidate_features[selected]
         selected_prediction = model_preds[selected] if model_preds is not None else None
         chosen_age = outgoing_features["report_age_ms"]
+        selected_policy = state.policy
+        # Snapshot *before* the request runs: these values explain the actual decision.
+        candidate_predictions_ms = ([round(v, 4) for v in model_preds]
+                                    if model_preds is not None else None)
+        candidate_error_allowances_ms = ([round(v, 4) for v in allowances]
+                                         if allowances is not None else None)
+        candidate_features_snapshot = [dict(features) for features in candidate_features]
+        preference_gap_ms = ((model_preds[choice.top_two[1]] - model_preds[choice.top_two[0]])
+                             if choice.top_two is not None and model_preds is not None else None)
+        predicted_preferred_worker = choice.top_two[0] if choice.top_two is not None else None
     started = time.perf_counter()
+    completed_ok = False
     try:
         worker_res = await state.client.post(URLS[selected] + "/work", json={"request_id":rid,"units":request.units})
         worker_res.raise_for_status()
         worker_data = worker_res.json()
+        completed_ok = True
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"Worker {selected} failed: {exc}") from exc
     finally:
@@ -183,9 +211,9 @@ async def route(request: RouteRequest):
         async with state.lock:
             state.local[selected] -= 1
             state.requests_completed += 1
-            if selected_prediction is not None:
+            if completed_ok and selected_prediction is not None:
                 state.errors[selected].append(abs(observed - selected_prediction))
-    return {"request_id":rid,"policy":state.policy,"worker_idx":selected,
+    return {"request_id":rid,"policy":selected_policy,"worker_idx":selected,
             "worker_name":worker_data["worker"],"units":request.units,
             "worker_latency_ms":round(observed,3),"decision_overhead_ms":round(decision_overhead_ms,4),
             "report_age_ms":round(chosen_age,3),"abstained":choice.abstained,
@@ -193,4 +221,13 @@ async def route(request: RouteRequest):
             "top_two":list(choice.top_two) if choice.top_two else None,
             "predicted_latency_ms":round(selected_prediction,3) if selected_prediction is not None else None,
             "chosen_features":outgoing_features,
-            "queue_wait_ms":worker_data.get("queue_wait_ms"), "service_ms":worker_data.get("service_ms")}
+            "queue_wait_ms":worker_data.get("queue_wait_ms"), "service_ms":worker_data.get("service_ms"),
+            "candidate_predictions_ms":candidate_predictions_ms,
+            "candidate_error_allowances_ms":candidate_error_allowances_ms,
+            "candidate_features_snapshot":candidate_features_snapshot,
+            "predicted_preferred_worker":predicted_preferred_worker,
+            "preference_gap_ms":round(preference_gap_ms,4) if preference_gap_ms is not None else None,
+            "model_inference_ms":round(model_inference_ms,4),
+            "selection_only_ms":round(selection_only_ms,4),
+            "selected_prediction_abs_error_ms":(round(abs(observed - selected_prediction),4)
+                                                if selected_prediction is not None else None)}

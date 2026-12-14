@@ -16,7 +16,10 @@ import numpy as np
 FIELDS = ["run_id", "request_id", "start_utc", "success", "error", "policy", "worker_idx", "worker_name", "units",
           "client_latency_ms", "worker_latency_ms", "decision_overhead_ms", "report_age_ms", "abstained", "prs_ms",
           "predicted_latency_ms", "top_two", "worker_idx_feature", "capacity_weight", "local_outstanding",
-          "reported_outstanding", "report_age_ms_feature", "queue_wait_ms", "service_ms"]
+          "reported_outstanding", "report_age_ms_feature", "queue_wait_ms", "service_ms",
+          "candidate_predictions_json", "candidate_error_allowances_json", "candidate_features_json",
+          "predicted_preferred_worker", "preference_gap_ms", "model_inference_ms",
+          "selection_only_ms", "selected_prediction_abs_error_ms"]
 
 async def main(args):
     random.seed(args.seed)
@@ -49,7 +52,15 @@ async def main(args):
                                 top_two=json.dumps(body.get("top_two")),worker_idx_feature=d.get("worker_idx"),
                                 capacity_weight=d.get("capacity_weight"),local_outstanding=d.get("local_outstanding"),
                                 reported_outstanding=d.get("reported_outstanding"),report_age_ms_feature=d.get("report_age_ms"),
-                                queue_wait_ms=body.get("queue_wait_ms"),service_ms=body.get("service_ms"))
+                                queue_wait_ms=body.get("queue_wait_ms"),service_ms=body.get("service_ms"),
+                                candidate_predictions_json=json.dumps(body.get("candidate_predictions_ms")),
+                                candidate_error_allowances_json=json.dumps(body.get("candidate_error_allowances_ms")),
+                                candidate_features_json=json.dumps(body.get("candidate_features_snapshot")),
+                                predicted_preferred_worker=body.get("predicted_preferred_worker"),
+                                preference_gap_ms=body.get("preference_gap_ms"),
+                                model_inference_ms=body.get("model_inference_ms"),
+                                selection_only_ms=body.get("selection_only_ms"),
+                                selected_prediction_abs_error_ms=body.get("selected_prediction_abs_error_ms"))
                 except (httpx.HTTPError,ValueError) as exc:
                     return dict(run_id=run_id,request_id=rid,start_utc=stamp,success=0,error=str(exc),
                                 policy=args.policy,worker_idx="",worker_name="",units=units,

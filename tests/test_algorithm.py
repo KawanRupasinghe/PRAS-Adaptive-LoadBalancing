@@ -1,3 +1,6 @@
+import asyncio
+from unittest.mock import Mock
+from scheduler import app
 from collections import deque
 import pytest
 from scheduler.algorithm import SmoothWRR,choose,error_allowance
@@ -42,3 +45,76 @@ def test_absolute_error_allowance_is_nonnegative():
 def test_empty_model_rejected():
     with pytest.raises(ValueError):
         choose("pras",None,[0,0,0],[1,1,1],SmoothWRR(),0,[1,1,1])
+
+
+@pytest.fixture
+def scheduler(monkeypatch, tmp_path):
+    monkeypatch.setattr(app, "MODEL_DIR", tmp_path)
+    state = app.Scheduler()
+    monkeypatch.setattr(app, "state", state)
+    state.model = Mock()
+    state.model.predict.return_value = [140, 100, 200]
+    state.calibration = [5, 7, 10]
+
+    async def post(url, json):
+        selected = app.URLS.index(url.removesuffix("/work"))
+        assert state.local[selected] == before[selected] + 1
+        response = Mock()
+        response.json.return_value = {"worker": "test"}
+        return response
+
+    state.client = Mock(post=post)
+    before = []
+
+    def dispatch(counts):
+        before[:] = counts
+        state.local = counts.copy()
+        result = asyncio.run(app.route(app.RouteRequest()))
+        assert state.local == counts
+        return result
+
+    return state, dispatch
+
+
+def test_lor_rotates_from_last_selection_across_changing_minima(scheduler):
+    state, dispatch = scheduler
+    state.policy = "lor"
+    counts = [[0, 0, 0]] * 3 + [[2, 0, 0]] * 4 + [[0, 1, 0], [2, 2, 1]]
+    for loads, expected in zip(counts, [0, 1, 2, 1, 2, 1, 2, 0, 2]):
+        worker = dispatch(loads)["worker_idx"]
+        assert loads[worker] == min(loads)
+        assert worker == expected
+
+
+@pytest.mark.parametrize("policy", ["rr", "wrr", "lor"])
+def test_baselines_skip_loaded_model(scheduler, policy):
+    state, dispatch = scheduler
+    state.policy = policy
+    result = dispatch([0, 0, 0])
+    state.model.predict.assert_not_called()
+    assert result["predicted_latency_ms"] is None
+    assert set(result["chosen_features"]) == set(app.FEATURES)
+    assert not any(state.errors)
+
+
+@pytest.mark.parametrize("policy", ["catboost", "fixed_margin", "pras"])
+def test_predictive_routes(scheduler, policy):
+    state, dispatch = scheduler
+    state.policy = policy
+    result = dispatch([0, 0, 0])
+    state.model.predict.assert_called_once_with(
+        [[i, weight, 2, 0, 0, 2000.0] for i, weight in enumerate(app.WEIGHTS)]
+    )
+    assert result["worker_idx"] == 1 and not result["abstained"]
+    assert result["predicted_latency_ms"] == 100
+    assert result["prs_ms"] == (28 if policy == "pras" else None)
+    assert list(map(len, state.errors)) == [0, 1, 0]
+
+
+def test_pras_abstains_at_zero_score(scheduler):
+    state, dispatch = scheduler
+    state.policy = "pras"
+    state.model.predict.return_value = [112, 100, 200]
+    result = dispatch([0, 0, 0])
+    assert result["prs_ms"] == 0 and result["abstained"]
+    assert result["worker_idx"] in result["top_two"] == [1, 0]

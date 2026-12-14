@@ -8,3 +8,6 @@ models/*.json
 
 catboost_info/
 .env
+
+/results/
+*.bak.dec14

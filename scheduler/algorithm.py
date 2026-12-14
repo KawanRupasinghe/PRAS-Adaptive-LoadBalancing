@@ -35,7 +35,7 @@ def choose(policy, predictions, local_counts, weights, wrr, rr_state,
     if policy == "wrr":
         return Choice(wrr.select(tuple(range(n)), weights))
     if policy == "lor":
-        return Choice(min(range(n), key=lambda i: (local_counts[i], -weights[i], i)))
+        return Choice(min(range(n), key=lambda i: (local_counts[i], (i - rr_state) % n)))
     if predictions is None:
         raise ValueError(f"Policy {policy} requires a trained CatBoost model")
     top = sorted(range(n), key=lambda i: (float(predictions[i]), i))
