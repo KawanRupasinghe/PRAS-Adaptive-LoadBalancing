@@ -535,3 +535,53 @@ A large shift in queueing and congestion is a plausible explanation for Worker C
 - **Evidence:** Keep original CSVs, seeds, manifests, slowdown event timestamps, model/calibration files, source revisions and Terminal outputs. Screenshots are supplemental evidence, not replacements for reproducible raw records.
 
 **Research integrity note:** All reported numerical values here are from student-provided Terminal outputs. They have not been re-computed from direct access to the local raw experiment CSV files. Avoid claims of statistically significant improvement, a causal staleness effect or PRAS superiority from these exploratory trials.
+
+---
+
+## 14. RQ2 idle-state matched-probe feasibility pilot (14 December 2026)
+
+**Status: Completed exploratory pilot, not definitive RQ2 validation.** The pilot tested whether PRAS abstention coincided with independently measured worker preference correctness under intentionally *idle* conditions, with an optional Worker B CPU slowdown. The code and 7 RQ2-specific tests were added under `scripts/rq2_idle_matched_probes.py`, `tests/test_rq2_idle_matched_probes.py` and `docs/RQ2_PILOT_INSTRUCTIONS.md`.
+
+**Procedure:** Monitoring intervals of 20, 100 and 250 ms; 20 situations per interval (10 normal and 10 slowed); three direct measurements of each of three workers for each situation; 60 reference decisions and 540 direct worker probes in total. Requests used `units` 1–4. Worker B's quota changed from 0.70 to 0.20 CPU for slowed cases and was restored to 0.70 CPU; the result JSON explicitly reports `cpu_restoration_confirmed: true`. The three direct measurements for each worker were summarized with their median and a 10% tolerance for classifying whether the predicted preferred worker was clearly correct, clearly incorrect or ambiguous.
+
+**Command used:**
+
+```bash
+python scripts/rq2_idle_matched_probes.py \
+  --monitoring-ms 20 100 250 \
+  --situations 20 \
+  --repeats 3 \
+  --seed 901 \
+  --output-dir results/rq2/rq2_idle_pilot_s901
+```
+
+**Results (student-supplied Terminal output and `summary.json`):**
+
+| Outcome of CatBoost's preferred worker | Number of situations | PRAS abstained |
+|---|---:|---:|
+| Clearly incorrect | 7 | 7 |
+| Clearly correct | 4 | 4 |
+| Ambiguous (within tolerance) | 49 | 49 |
+| **Total** | **60** | **60 (100%)** |
+
+By monitoring interval/context, the incorrect/correct/ambiguous counts were: 20 ms normal 1/0/9, 20 ms slow 2/1/7, 100 ms normal 0/0/10, 100 ms slow 1/0/9, 250 ms normal 2/0/8, and 250 ms slow 1/3/6.
+
+**Interpretation:** Sensitivity on the *seven clearly incorrect cases* was 7/7 (100%), but the *four clearly correct cases* were also all flagged (4/4, 100% false-alert rate on this tiny labelled subset). Since **all 60 cases were flagged**, the mechanism demonstrated **no discrimination** between correct and incorrect preferences in this pilot. The large ambiguous group (49/60) and small labelled denominators sharply limit inference. In particular, the 100% sensitivity is a trivial consequence of always abstaining, not evidence of useful detection.
+
+**Validity limits:** These were sequential idle-state direct probes, not true simultaneous outcomes of all candidate choices for the same queued production request. There was no background traffic or meaningful queue build-up; direct-probe medians are only approximate counterfactual labels. Results do **not** establish preference reliability under congestion, true stale-telemetry effects, or a causal latency improvement.
+
+**Preserved artifacts:** `results/rq2/rq2_idle_pilot_s901/summary.json`, `reference_decisions.csv` and `direct_probe_measurements.csv`. An earlier smoke-run folder (`results/rq2/smoke_s900/`) also appears in the results inventory; its full run outcome is not independently documented in this log.
+
+## 15. Prototype V1 repository and evidence checkpoint (14 December 2026)
+
+**Git checkpoint:** The feature branch `fix/scheduling-fairness-and-inference` was merged and pushed to `main`. Recorded main merge SHA: `cb21e1f` (full commit view: https://github.com/KawanRupasinghe/PRAS-Adaptive-LoadBalancing/commit/cb21e1f72eee931ec16c2cc30410bfc26d104083). The merge includes the scheduler fairness/inference corrections, instrumentation, the results dashboard, experiment scripts, RQ2 probe scripts, tests and documentation. **Prototype V1** means a preserved implementation checkpoint, not a validated or completed research result.
+
+**Latest automated verification:** On 14 December, `python -m pytest -q` returned **26 passed, 4 warnings in 1.14 s**. The four warnings concern deprecated FastAPI startup/shutdown event registration, not failed tests. An accompanying `docker compose ps` record shows four running containers (`scheduler`, `worker_a`, `worker_b`, `worker_c`). This validates checked behaviors, not all research hypotheses.
+
+**Local results inventory audit:** `ALL_SAVED_RESULTS.txt` lists **87** entries under `results/`: **74 CSVs**, **11 JSON files** (including 8 slowdown event logs), and **2 CatBoost `.cbm` files** from ablation. The saved files cover early demos, three RR training datasets, mixed-load pilots, 30 comparative runs, 16 control/slowdown runs, ablation and the RQ2 smoke/main pilot. `GIT_HISTORY.txt`, `DOCKER_STATUS.txt`, and `TEST_RESULTS.txt` were also saved. These inventories demonstrate paths recorded on the student's machine; they do **not** prove each file's bytes are intact in the independently created compressed backup. Verify the local `.tar.gz` archive separately and keep an off-device copy. Unrecorded original Terminal sessions cannot be reconstructed from CSV results.
+
+**Current research decision:** Freeze this checkpoint and preserve negative results. Do not present PRAS as better than corrected CatBoost: in four-seed worker-B slowdowns, its mean run-level P95 was 120.79 ms versus 98.63 ms for CatBoost; the idle RQ2 pilot abstained 60/60 times. The next scientific decision should be made with the supervisor: independently study the error-allowance mechanism and then, only if justified, predefine a calibrated reliability rule and an improved local-load fallback, evaluating each change separately on held-out experiments. No new improvement or grade outcome is claimed here.
+
+**Outstanding before a final paper:** independent preference-correctness testing under concurrent background load; pre-specified model/calibration/validation/test separation; measured sustained capacity and proposal load settings; enough independent trials for uncertainty bounds; accurate comparative overhead analysis; and an explicit answer to whether stale telemetry has material value beyond immediately available local counts.
+
+**Evidence status:** Numeric results are derived from the student's provided Terminal outputs and saved-result inventories. Local experiment CSV bytes and the compressed backup have not been independently audited in this report. Subsequent research changes should use a new dated entry rather than silently revise or remove earlier negative findings.
