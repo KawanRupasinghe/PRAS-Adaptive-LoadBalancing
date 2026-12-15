@@ -1,72 +1,45 @@
-# Getting started with PRAS Adaptive Load Balancing
+# Running the PRAS testbed
 
-## The simplest explanation
+Complete the [environment setup](README.md#setup-and-execution) first. Run the following commands from the repository root with the virtual environment active. Use fresh output paths when retaining earlier trials. Each invocation of `scripts/report.py` replaces `results/run_summary.csv`.
 
-A program receives HTTP requests and chooses one of **three servers** to process each one. The servers are deliberately different in capacity. Every request gets a response time. We will compare conventional selection rules with your PRAS rule.
-
-**Do not start by training CatBoost.** First make one request reach one worker, then three workers, then the load balancer. The mathematics comes after you have seen requests move.
-
-## Start the scheduler and workers
-
-| Order | What you do | What you should be able to prove |
-|---|---|---|
-| 1 | Install Docker Desktop (Apple Silicon), Python 3.11/3.12; create virtual environment | `docker compose version` and `python --version` work |
-| 2 | `docker compose up -d --build` | Three worker containers + scheduler running |
-| 3 | Open `http://localhost:8000/docs` in browser | You see the scheduler's API |
-| 4 | `curl http://localhost:8000/state` | Scheduler displays three workers and local counts |
-| 5 | Send one request (`curl ...`) | Response identifies chosen worker and latency |
-| 6 | Run RR, WRR and LOR test batches using README commands | At least three CSV files with successful requests |
-| 7 | Run `python scripts/report.py results/*.csv` | P95, average latency, errors displayed |
-
-**Before proceeding, make sure you can explain** an HTTP request, a worker, a load balancer, and why reported state can become stale.
-
-## Train CatBoost and run PRAS
-
-| Order | What you do | What you should be able to prove |
-|---|---|---|
-| 1 | Capture RR training data and check the CSV columns | A real dataset created by your workers |
-| 2 | Run `python scripts/train.py results/rr_training.csv` | Model and error-calibration JSON appear in `models/` |
-| 3 | Reload scheduler model with `/reload-model` | `model_loaded: true` |
-| 4 | Run corrected CatBoost policy | It predicts latency for all three servers |
-| 5 | Run PRAS | CSV contains `prs_ms` and `abstained` |
-| 6 | Test one clearly positive and one negative PRS example with unit tests | You understand both scheduling decisions |
-
-**Important:** A pilot model trained on a short RR run can be badly calibrated and PRAS may abstain nearly always. Record this as a preliminary observation; don't claim a scheduling improvement.
-
-## Compare policies and collect evidence
-
-| Order | What you do | What you should be able to prove |
-|---|---|---|
-| 1 | Compare five scheduling policies at a low offered request rate | Five measured CSV trials |
-| 2 | Try 20 ms versus 250 ms telemetry intervals | Recorded report ages differ |
-| 3 | Repeat a small selection with 2–3 different seeds | Show you understand repeatability |
-| 4 | Calculate P95, mean latency and overhead for each run | First preliminary result table |
-| 5 | Prepare 1 architecture image, 1 demonstration screenshot and 1 results table for Prof. Nuwan | Evidence of real implementation, not only literature |
-| 6 | Summarize research progress | Clearly separate finished work, pilot observations and planned work |
-
-**Optional if ahead of schedule:** run `python scripts/calibrate_capacity.py` with no other load running, then replace the placeholder `3:2:1` capacity weights. This makes the WRR baseline more meaningful. Higher priority than producing many plots.
-
-## Research demonstration checklist
-
-1. A running three-worker system and live routing request.
-2. Code for WRR/LOR and the scheduler's immediate in-flight counters.
-3. CatBoost model file and a sample prediction.
-4. PRAS decision: positive score = predicted best; nonpositive score = weighted WRR among top two.
-5. **Preliminary** CSV measurements, plus remaining research work.
-
-## Honest progress claim
-
-If all setup and comparison steps succeed, you can claim **working experimental infrastructure, baseline policies, preliminary CatBoost integration and an initial PRAS implementation**. You **cannot** claim the full six-condition × eight-seed evaluation, validated RQ2 error detection or conclusive evidence of improved latency.
-
-## First terminal commands
+## Check the services
 
 ```bash
-cd "$HOME/Documents/SLIIT/Research/Implementation V2/PRAS_Adaptive_Load_Balancing"
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-local.txt
-docker compose up -d --build
-curl http://localhost:8000/health
+docker compose ps
+curl -fsS http://localhost:8000/state
 ```
 
-If the first `curl` fails after Docker is built, check `docker compose ps` and `docker compose logs --tail=60 scheduler`. The scheduler can need time to install/import CatBoost on first build.
+The scheduler exposes worker reports, local outstanding counts and capacity weights at `/state`. The three baseline policies (`rr`, `wrr` and `lor`) can run before model training. If the scheduler is still starting, inspect `docker compose logs --tail=60 scheduler`.
+
+## Prepare a pilot model
+
+If `/health` already reports `"model_loaded": true`, the predictive policies can run with the existing model. Training below replaces the local model and calibration files in `models/`.
+
+```bash
+python scripts/loadgen.py --policy rr --requests 500 --rate 10 --seed 101 --output results/example/rr_training.csv
+python scripts/train.py results/example/rr_training.csv
+curl -fsS -X POST http://localhost:8000/reload-model
+```
+
+The trainer requires at least 100 usable round-robin records. It uses the first 75% for fitting and the remaining 25% for validation and error calibration. This example checks the workflow. Its holdout cannot serve as an independent final evaluation.
+
+## Run a predictive trial
+
+Confirm that the reload response reports `"model_loaded": true`. The following commands collect a PRAS trial, summarize client latency and check the recorded decisions against the scoring rule.
+
+```bash
+python scripts/loadgen.py --policy pras --requests 150 --rate 10 --monitoring-ms 100 --seed 2 --output results/example/pras.csv
+python scripts/report.py results/example/pras.csv
+python scripts/check_decisions.py results/example/pras.csv
+```
+
+For a comparison, use the [randomized experiment protocol](docs/INSTRUMENTATION_AND_EXPERIMENT_GUIDE.md). The [RQ2 protocol](docs/RQ2_PILOT_INSTRUCTIONS.md) requires idle workers and a separate run.
+
+## Inspect results
+
+```bash
+python -m pip install -r requirements-dashboard.txt
+python -m streamlit run dashboard.py
+```
+
+The dashboard reads request CSVs under `results/`. It can also query the running scheduler's health and state.

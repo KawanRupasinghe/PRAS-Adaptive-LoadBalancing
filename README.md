@@ -1,104 +1,91 @@
-# PRAS — Adaptive Load Balancing
+# Preference-Reliability-Aware Scheduling with Adaptive Abstention under Stale Worker-State Information
 
-**Project:** J26-COM-032  
-**Approved study:** Preference-Reliability-Aware Scheduling with Adaptive Abstention under Stale Worker-State Information
+**Project ID** J26-COM-032
 
-This repository contains the experimental implementation of PRAS. The research still requires throughput calibration, distinct training/validation/test runs, at least eight independent seeds per condition, a controlled RQ2 preference-error replay test and a full statistical evaluation.
+A load balancer may receive a worker's queue report after the queue has changed. When two predicted response times are close, prediction error can reverse their ranking. This study investigates whether a scheduler can identify unreliable preferences and reduce tail latency by switching to a capacity-weighted decision.
 
-## What is implemented
+## System architecture
 
-- Three genuinely CPU-processing FastAPI worker servers with different Docker CPU quotas.
-- One central FastAPI scheduler with **immediate local in-flight request tracking**.
-- Periodic stale `/stats` telemetry, configurable reporting interval.
-- Policies: **RR, three-server WRR, LOR, corrected CatBoost, fixed-margin top-two WRR and two-mode PRAS**.
-- PRAS formula: `PRS = (prediction_B - prediction_A) - (error80_A + error80_B)`.
-- Stateful, capacity-weighted top-two WRR fallback (`PRS <= 0`).
-- Load generator that records response latency, chosen server, actual reported age, decision time, error and abstention flag in CSV.
-- CatBoost training script with chronological holdout and seeded error allowances.
-- Trial-level P95 reporting and unit tests.
+A Python load generator sends HTTP requests to a FastAPI scheduler. The scheduler tracks outstanding requests locally and polls each worker's `/stats` endpoint at a configurable interval. It records the age of each report separately from the polling interval.
 
-**Not yet implemented:** research-grade separate calibration and validation studies, measured production capacity weights, rate-calibrated 60%/85% offered-load runs, RQ2 controlled replay comparisons, randomized blocked multi-seed experiment manager, confidence intervals and dissertation-quality graphs. Do not claim any of these are complete.
+Three FastAPI workers process CPU-bound requests one at a time. Docker Compose limits their CPU allocations to 1.00, 0.70 and 0.40 CPUs. The scheduler uses provisional capacity weights of 2.79, 1.94 and 1. The [Compose configuration](compose.yaml) retains the project name `pras_three_day_prototype` for compatibility with existing containers.
 
-## On your 16 GB MacBook Air M2
+## Scheduling policies
 
-1. Install **Docker Desktop for Apple Silicon** and open it. Under Settings → Resources, allocate approximately 4 CPUs and 6 GB RAM if feasible.
-2. Install **Python 3.11 or 3.12** (3.13+ may also work; 3.11/3.12 simplifies compatibility), then open Terminal.
-3. Open the directory containing `compose.yaml`. Adjust the example path for your checkout.
+The [selection logic](scheduler/algorithm.py) implements six policies.
 
-The Compose project name stays `pras_three_day_prototype` so Docker can find the existing scheduler and three workers after the folder rename.
+| Policy | Routing rule |
+| --- | --- |
+| Round robin (`rr`) | Cycle through all workers. |
+| Weighted round robin (`wrr`) | Distribute requests using smooth weighted round robin and the configured capacity weights. |
+| Least outstanding requests (`lor`) | Select the smallest local outstanding count and rotate tie priority. |
+| CatBoost (`catboost`) | Select the worker with the lowest predicted latency. |
+| Fixed margin (`fixed_margin`) | Use weighted round robin between the two leading candidates when their predicted gap is at or below a fixed threshold. Otherwise select the leader. |
+| PRAS (`pras`) | Compare the predicted gap with the combined error allowances of the two leading candidates. |
+
+### PRAS methodology
+
+CatBoost estimates scheduler-to-worker latency from worker identity, capacity weight, request size, local and reported outstanding counts, and report age. For the two lowest predictions, ordered so that `t₁ ≤ t₂`, PRAS computes a preference reliability score in milliseconds.
+
+```text
+PRS = (t₂ − t₁) − (e₁ + e₂)
+```
+
+Each worker's error allowance `e` starts at a calibration value. Once five errors are available, the scheduler uses the 80th percentile of up to 50 recent absolute prediction errors for that worker. Only successful requests with a prediction contribute an error for the selected worker.
+
+A positive score selects the predicted fastest worker. Otherwise, PRAS abstains from the predicted ranking and routes the request by weighted round robin between the two candidates. Abstention still results in a dispatch.
+
+## Experimental infrastructure
+
+The [experiment runner](scripts/experiment_runner.py) randomizes policy order within each combination of polling interval, offered rate and seed. Request logs separate model inference time from selection time and record candidate predictions, allowances and routing decisions. The [Streamlit dashboard](dashboard.py) summarizes latency, allocation and abstention and supports inspection of individual decisions.
+
+The [experiment guide](docs/INSTRUMENTATION_AND_EXPERIMENT_GUIDE.md) covers decision checks, controlled CPU slowdowns and offline telemetry ablation. The [RQ2 feasibility protocol](docs/RQ2_PILOT_INSTRUCTIONS.md) uses repeated direct worker measurements to assess predicted preferences under idle conditions.
+
+## Preliminary findings
+
+The [research log](docs/RESEARCH_PROGRESS_LOG.md) records the following pilots from 14 December 2026. Results were mixed. Latency comparisons use the mean of the individual runs' 95th-percentile client latencies (P95).
+
+- **Randomized comparison.** Across 30 runs at 40 requests per second with two seeds, PRAS had lower mean P95 than CatBoost at a 20 ms polling interval and higher mean P95 at 100 and 250 ms.
+- **Worker slowdown.** Across four seeds with Worker B throttled, mean full-run P95 was 120.79 ms for PRAS and 98.63 ms for CatBoost. PRAS also showed greater variation across runs.
+- **Telemetry ablation.** Adding reported load and report age did not reduce prediction error on the held-out segment. The workload changed between training and testing, limiting causal interpretation.
+- **Idle-state probes.** PRAS abstained in all 60 situations, including all seven clearly incorrect and all four clearly correct preferences. The remaining 49 were ambiguous. Abstention therefore did not distinguish correct from incorrect preferences in this pilot.
+
+Raw experimental results are maintained locally under `results/` and excluded from Git. The log preserves the reported summaries and experiment dates.
+
+## Limitations and remaining work
+
+Validation is incomplete. The single-host pilots and small seed counts do not establish a consistent latency benefit or isolate the effect of stale telemetry. A selected worker's observed error cannot establish how the other workers would have performed under the same queue conditions.
+
+Remaining work includes sustained throughput calibration, independent training and error-calibration data, separate validation and final test sets, and matched preference tests under background load. The planned comparison requires at least eight independent seeds per condition at calibrated loads, with uncertainty estimates across runs.
+
+## Repository structure
+
+| Path | Contents |
+| --- | --- |
+| [scheduler/](scheduler/) | Routing API, telemetry collection, inference and policy logic |
+| [workers/](workers/) | CPU workload and worker statistics API |
+| [scripts/](scripts/) | Load generation, training, capacity calibration, experiments and reporting |
+| [tests/](tests/) | Automated checks for scheduling, experiment tools and RQ2 probes |
+| [docs/](docs/) | Experiment protocols and dated research log |
+
+## Setup and execution
+
+Use Python 3.11 or 3.12 and Docker with Compose. From the repository root, run the tests and start the services.
 
 ```bash
-cd "$HOME/Documents/SLIIT/Research/Implementation V2/PRAS_Adaptive_Load_Balancing"
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -r requirements-local.txt
+python -m pytest -q
 docker compose up -d --build
-docker compose ps
-curl http://localhost:8000/health
 ```
 
-You should see three `worker` services and one `scheduler` service running. To send **one real request** and inspect the selected server:
+Once the scheduler is ready, check its status and run a round-robin trial.
 
 ```bash
-curl -sS -X POST http://localhost:8000/route -H "Content-Type: application/json" -d '{"units":2}'
+curl -fsS "http://localhost:8000/health"
+python scripts/loadgen.py --policy rr --requests 100 --rate 8 --seed 1 --output results/example/rr.csv
+python scripts/report.py results/example/rr.csv
 ```
 
-If an error occurs, run `docker compose logs --tail=50 scheduler` and check Docker Desktop is open.
-
-### First working experiment
-
-```bash
-python scripts/loadgen.py --policy rr --requests 100 --rate 8 --seed 1 --output results/rr_demo.csv
-python scripts/loadgen.py --policy wrr --requests 100 --rate 8 --seed 1 --output results/wrr_demo.csv
-python scripts/loadgen.py --policy lor --requests 100 --rate 8 --seed 1 --output results/lor_demo.csv
-python scripts/report.py results/rr_demo.csv results/wrr_demo.csv results/lor_demo.csv
-```
-
-These small trial runs show connectivity and the logging pipeline. They are **not enough** to claim which algorithm is superior.
-
-### Add CatBoost and PRAS
-
-```bash
-python scripts/loadgen.py --policy rr --requests 500 --rate 10 --seed 101 --output results/rr_training.csv
-python scripts/train.py results/rr_training.csv
-curl -X POST http://localhost:8000/reload-model
-python scripts/loadgen.py --policy catboost --requests 150 --rate 10 --seed 2 --output results/catboost_demo.csv
-python scripts/loadgen.py --policy fixed_margin --requests 150 --rate 10 --seed 2 --output results/fixed_demo.csv
-python scripts/loadgen.py --policy pras --requests 150 --rate 10 --seed 2 --output results/pras_demo.csv
-python scripts/report.py results/catboost_demo.csv results/fixed_demo.csv results/pras_demo.csv
-```
-
-**Why the model is only preliminary:** The same host is used throughout, the training data is short, and the error allowances come from a held-out portion of the training run. Before final research, collect independent training, calibration, validation and test runs; never use final test outcomes for model or threshold selection. Capacity weights `3:2:1` are placeholders for demonstrations only; use measured isolated server throughput for your actual experiments.
-
-### Add staleness tests
-
-```bash
-python scripts/loadgen.py --policy wrr --monitoring-ms 20 --requests 150 --rate 10 --seed 3 --output results/wrr_20ms.csv
-python scripts/loadgen.py --policy catboost --monitoring-ms 20 --requests 150 --rate 10 --seed 3 --output results/catboost_20ms.csv
-python scripts/loadgen.py --policy pras --monitoring-ms 20 --requests 150 --rate 10 --seed 3 --output results/pras_20ms.csv
-python scripts/loadgen.py --policy wrr --monitoring-ms 250 --requests 150 --rate 10 --seed 3 --output results/wrr_250ms.csv
-python scripts/loadgen.py --policy catboost --monitoring-ms 250 --requests 150 --rate 10 --seed 3 --output results/catboost_250ms.csv
-python scripts/loadgen.py --policy pras --monitoring-ms 250 --requests 150 --rate 10 --seed 3 --output results/pras_250ms.csv
-python scripts/report.py results/{wrr,catboost,pras}_{20ms,250ms}.csv
-```
-
-Short-run and low-replicate results are **preliminary engineering results, not valid claims of general superiority**.
-
-## What to explain in the Dec 19 presentation
-
-- Live demo: request → scheduler → chosen worker, show `/state` and `results/*.csv`.
-- Baseline evidence: RR/WRR/LOR working and sample measured request latencies.
-- CatBoost: trained on a preliminary RR-generated dataset; show holdout MAE and routing decisions.
-- PRAS: explain one arithmetic expression and the two actions; show `PRS` and `abstained` fields.
-- Show one chart/table comparing small controlled pilot runs; clearly label them **preliminary**.
-- Next: isolate capacity weights, collect independent datasets, RQ2 replay probes, full multi-seed 6-condition experimental study.
-
-## Notes / limitations
-
-- Real-world HTTP request latencies vary with OS scheduling, laptop heat, and Docker VM contention.
-- `report_age_ms` uses the worker-side sample timestamp and the scheduler clock inside one local Docker VM; verify time synchronization and log possible clock skew before relying on millisecond-level differences.
-- Worker processing is serialized intentionally to make queue effects easy to observe; that is a controlled workload model, not every real web server.
-- For a fair WRR comparison, calibrate capacities independently: don't treat demo `3:2:1` as a measured fact.
-- For the final experiments, do not use this single-run `train.py` split in place of separately recorded training/calibration/validation/test periods.
-- Stop containers with `docker compose down`.
+The baseline policies run without a trained model. See [Getting started](GETTING_STARTED.md) for model training, PRAS execution and dashboard setup.
