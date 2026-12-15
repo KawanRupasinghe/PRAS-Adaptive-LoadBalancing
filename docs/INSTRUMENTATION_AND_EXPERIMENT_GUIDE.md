@@ -16,7 +16,7 @@ git pull origin fix/scheduling-fairness-and-inference
 # Extract the downloadable ZIP into this repository root, preserving paths.
 python scripts/apply_instrumentation.py
 python -m pip install -r requirements-dashboard.txt
-pytest -q tests/test_dec14_tools.py
+pytest -q tests/test_experiment_tools.py
 pytest -q
 
 docker compose up -d --build scheduler
