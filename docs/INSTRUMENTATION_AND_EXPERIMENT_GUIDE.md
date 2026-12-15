@@ -1,20 +1,12 @@
-# PRAS — 14 December engineering update
+# PRAS — Instrumentation and experiment guide
 
-**Scope:** Measurement instrumentation, real CPU-quota slowdown control, randomized policy experiments, offline telemetry-feature ablation, and an interactive Streamlit dashboard. This update is **not** a completed scientific validation.
+**Scope:** Measurement instrumentation, real CPU-quota slowdown control, randomized policy experiments, offline telemetry-feature ablation, and an interactive Streamlit dashboard. This instrumentation is **not** a completed scientific validation.
 
-## Source branch and safety
+## Verify instrumentation from the repository root
 
-The live repository's `main` branch still contains the old LOR tie-breaking and model-inference behavior. Apply this update **only** to `fix/scheduling-fairness-and-inference` (or to a branch already containing those fixes).
-
-GitHub's connected integration did not permit writing to this repository, so the update is supplied as a local overlay ZIP. It has **only new files**; an explicit patch script updates two existing source files after checking that known markers match. `scripts/apply_instrumentation.py` backs up the originals as `.bak.dec14`. If source differs from the inspected branch, it stops rather than guessing.
-
-### Install from repository root
+The current source includes the instrumentation. The legacy patch script is only for older checkouts.
 
 ```bash
-git checkout fix/scheduling-fairness-and-inference
-git pull origin fix/scheduling-fairness-and-inference
-# Extract the downloadable ZIP into this repository root, preserving paths.
-python scripts/apply_instrumentation.py
 python -m pip install -r requirements-dashboard.txt
 pytest -q tests/test_experiment_tools.py
 pytest -q
@@ -22,8 +14,6 @@ pytest -q
 docker compose up -d --build scheduler
 curl -sS http://localhost:8000/health
 ```
-
-**Note:** The two files modified by the patch are `scheduler/app.py` and `scripts/loadgen.py`. The original branch remains available in GitHub, and the local backups are retained. Run `git diff` before committing.
 
 ## 1. Validate instrumentation (first actual measured run)
 
@@ -59,7 +49,7 @@ Inspect first:
 python scripts/experiment_runner.py --dry-run --policies wrr lor catboost fixed_margin pras --monitoring-ms 20 100 250 --rates 40 --seeds 501 502 --requests 300
 ```
 
-Execute the same command **without** `--dry-run`. This is 3 intervals × 1 rate × 2 seeds × 5 policies = **30 runs**, randomized in blocks and all with matched request units and Poisson-arrival seed within each block. The run generator records its outcomes in `results/batch_dec14/` and the manifest. Don't run training at the same time. Keep laptop power/thermal conditions as stable as practical.
+Execute the same command **without** `--dry-run`. This is 3 intervals × 1 rate × 2 seeds × 5 policies = **30 runs**, randomized in blocks and all with matched request units and Poisson-arrival seed within each block. The run generator records its outcomes in `results/policy_comparison/` and the manifest. Don't run training at the same time. Keep laptop power/thermal conditions as stable as practical.
 
 Two seeds are **exploratory only**, not the eight independent replications per condition in the approved main study. Expand to independent seeds and representative 60%/85% sustained loads after capacity calibration.
 

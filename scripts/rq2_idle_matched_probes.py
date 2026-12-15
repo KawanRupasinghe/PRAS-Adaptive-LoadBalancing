@@ -120,7 +120,7 @@ def check_reference(body: dict[str, Any]) -> tuple[int, list[float], bool, list[
     features = body.get("candidate_features_snapshot")
     pref = body.get("predicted_preferred_worker")
     if body.get("policy") != "pras" or not isinstance(preds, list) or len(preds) != 3:
-        raise RuntimeError("Scheduler is missing Dec14 diagnostic fields; rebuild scheduler")
+        raise RuntimeError("Scheduler is missing request diagnostic fields; rebuild scheduler")
     if not isinstance(features, list) or len(features) != 3 or pref is None:
         raise RuntimeError("Missing candidate features or predicted preference; rebuild scheduler")
     if any(int(f.get("local_outstanding", -1)) != 0 or

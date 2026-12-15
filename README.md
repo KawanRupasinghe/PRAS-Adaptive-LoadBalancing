@@ -1,9 +1,9 @@
-# PRAS — three-day implementation starter
+# PRAS — Adaptive Load Balancing
 
 **Project:** J26-COM-032  
 **Approved study:** Preference-Reliability-Aware Scheduling with Adaptive Abstention under Stale Worker-State Information
 
-This is an **experimental starter, not a completed research result**. The research still requires throughput calibration, distinct training/validation/test runs, at least eight independent seeds per condition, a controlled RQ2 preference-error replay test and a full statistical evaluation.
+This repository contains the experimental implementation of PRAS. The research still requires throughput calibration, distinct training/validation/test runs, at least eight independent seeds per condition, a controlled RQ2 preference-error replay test and a full statistical evaluation.
 
 ## What is implemented
 
@@ -22,11 +22,13 @@ This is an **experimental starter, not a completed research result**. The resear
 ## On your 16 GB MacBook Air M2
 
 1. Install **Docker Desktop for Apple Silicon** and open it. Under Settings → Resources, allocate approximately 4 CPUs and 6 GB RAM if feasible.
-2. Install **Python 3.11 or 3.12** (3.13+ may also work; 3.11/3.12 simplifies compatibility), open Terminal, and extract this ZIP.
-3. Go to the directory containing `compose.yaml`:
+2. Install **Python 3.11 or 3.12** (3.13+ may also work; 3.11/3.12 simplifies compatibility), then open Terminal.
+3. Open the directory containing `compose.yaml`. Adjust the example path for your checkout.
+
+The Compose project name stays `pras_three_day_prototype` so Docker can find the existing scheduler and three workers after the folder rename.
 
 ```bash
-cd ~/Downloads/PRAS_Three_Day_Prototype
+cd "$HOME/Documents/SLIIT/Research/Implementation V2/PRAS_Adaptive_Load_Balancing"
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
@@ -44,7 +46,7 @@ curl -sS -X POST http://localhost:8000/route -H "Content-Type: application/json"
 
 If an error occurs, run `docker compose logs --tail=50 scheduler` and check Docker Desktop is open.
 
-### First working experiment (Day 1)
+### First working experiment
 
 ```bash
 python scripts/loadgen.py --policy rr --requests 100 --rate 8 --seed 1 --output results/rr_demo.csv
@@ -55,7 +57,7 @@ python scripts/report.py results/rr_demo.csv results/wrr_demo.csv results/lor_de
 
 These small trial runs show connectivity and the logging pipeline. They are **not enough** to claim which algorithm is superior.
 
-### Add CatBoost and PRAS (Day 2)
+### Add CatBoost and PRAS
 
 ```bash
 python scripts/loadgen.py --policy rr --requests 500 --rate 10 --seed 101 --output results/rr_training.csv
@@ -69,7 +71,7 @@ python scripts/report.py results/catboost_demo.csv results/fixed_demo.csv result
 
 **Why the model is only preliminary:** The same host is used throughout, the training data is short, and the error allowances come from a held-out portion of the training run. Before final research, collect independent training, calibration, validation and test runs; never use final test outcomes for model or threshold selection. Capacity weights `3:2:1` are placeholders for demonstrations only; use measured isolated server throughput for your actual experiments.
 
-### Add staleness tests (Day 3)
+### Add staleness tests
 
 ```bash
 python scripts/loadgen.py --policy wrr --monitoring-ms 20 --requests 150 --rate 10 --seed 3 --output results/wrr_20ms.csv

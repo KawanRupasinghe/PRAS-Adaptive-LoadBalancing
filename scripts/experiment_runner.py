@@ -108,7 +108,7 @@ if __name__=='__main__':
     arrivals=p.add_mutually_exclusive_group()
     arrivals.add_argument('--poisson',action='store_true',default=True)
     arrivals.add_argument('--fixed-spacing',dest='poisson',action='store_false')
-    p.add_argument('--outdir',default='results/batch_dec14')
+    p.add_argument('--outdir',default='results/policy_comparison')
     p.add_argument('--model-path',default='models/catboost.cbm')
     p.add_argument('--dry-run',action='store_true')
     p.add_argument('--overwrite',action='store_true')

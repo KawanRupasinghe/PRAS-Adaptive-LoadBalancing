@@ -1,6 +1,6 @@
-"""Smoke tests for the non-Docker scripts in the Dec 14 update package.
+"""Smoke tests for experiment tools that run without Docker.
 
-Run from repository root after unzipping: pytest -q tests/test_experiment_tools.py
+Run from repository root using: pytest -q tests/test_experiment_tools.py
 """
 import importlib.util
 from pathlib import Path

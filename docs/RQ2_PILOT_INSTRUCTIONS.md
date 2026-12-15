@@ -19,7 +19,7 @@ python -m pytest -q tests/test_rq2_idle_matched_probes.py
 curl -sS http://localhost:8000/health
 ```
 
-The scheduler must be rebuilt after the Dec14 instrumentation, with `model_loaded: true`. A diagnostic smoke run creates 4 situations for each of two monitoring intervals:
+The scheduler must be rebuilt after installing the request instrumentation, with `model_loaded: true`. A diagnostic smoke run creates 4 situations for each of two monitoring intervals:
 
 ```bash
 python scripts/rq2_idle_matched_probes.py --monitoring-ms 20 100 --situations 4 --repeats 2 --seed 900 --output-dir results/rq2/smoke_s900

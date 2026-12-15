@@ -1,3 +1,5 @@
+name: pras_three_day_prototype
+
 services:
   worker_a:
     build:

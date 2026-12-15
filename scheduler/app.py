@@ -18,7 +18,7 @@ if __package__:
 else:  # Docker runs app.py as a top-level module.
     from algorithm import SmoothWRR, choose, error_allowance
 
-app = FastAPI(title="PRAS Research Scheduler", version="prototype-0.1")
+app = FastAPI(title="PRAS Research Scheduler", version="0.1")
 URLS = os.getenv("WORKERS", "http://127.0.0.1:8101,http://127.0.0.1:8102,http://127.0.0.1:8103").split(",")
 WEIGHTS = [float(x) for x in os.getenv("CAPACITY_WEIGHTS", "3,2,1").split(",")]
 assert len(URLS) == len(WEIGHTS) == 3, "This proposal's testbed requires exactly three workers"

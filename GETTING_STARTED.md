@@ -1,4 +1,4 @@
-# Your three-day implementation sprint — 13, 14 and 15 December 2026
+# Getting started with PRAS Adaptive Load Balancing
 
 ## The simplest explanation
 
@@ -6,7 +6,7 @@ A program receives HTTP requests and chooses one of **three servers** to process
 
 **Do not start by training CatBoost.** First make one request reach one worker, then three workers, then the load balancer. The mathematics comes after you have seen requests move.
 
-## 13 December — GET THE SYSTEM RUNNING (priority: mandatory)
+## Start the scheduler and workers
 
 | Order | What you do | What you should be able to prove |
 |---|---|---|
@@ -18,9 +18,9 @@ A program receives HTTP requests and chooses one of **three servers** to process
 | 6 | Run RR, WRR and LOR test batches using README commands | At least three CSV files with successful requests |
 | 7 | Run `python scripts/report.py results/*.csv` | P95, average latency, errors displayed |
 
-**Do not leave Day 1 until you can explain:** an HTTP request, a worker, a load balancer, and why reported state can become stale.
+**Before proceeding, make sure you can explain** an HTTP request, a worker, a load balancer, and why reported state can become stale.
 
-## 14 December — GET CATBOOST AND PRAS WORKING (priority: high)
+## Train CatBoost and run PRAS
 
 | Order | What you do | What you should be able to prove |
 |---|---|---|
@@ -33,7 +33,7 @@ A program receives HTTP requests and chooses one of **three servers** to process
 
 **Important:** A pilot model trained on a short RR run can be badly calibrated and PRAS may abstain nearly always. Record this as a preliminary observation; don't claim a scheduling improvement.
 
-## 15 December — COMPARISON AND EVIDENCE (priority: high)
+## Compare policies and collect evidence
 
 | Order | What you do | What you should be able to prove |
 |---|---|---|
@@ -42,11 +42,11 @@ A program receives HTTP requests and chooses one of **three servers** to process
 | 3 | Repeat a small selection with 2–3 different seeds | Show you understand repeatability |
 | 4 | Calculate P95, mean latency and overhead for each run | First preliminary result table |
 | 5 | Prepare 1 architecture image, 1 demonstration screenshot and 1 results table for Prof. Nuwan | Evidence of real implementation, not only literature |
-| 6 | Draft truthful progress summary for 16 December | Clearly separate finished work, pilot observations and planned work |
+| 6 | Summarize research progress | Clearly separate finished work, pilot observations and planned work |
 
 **Optional if ahead of schedule:** run `python scripts/calibrate_capacity.py` with no other load running, then replace the placeholder `3:2:1` capacity weights. This makes the WRR baseline more meaningful. Higher priority than producing many plots.
 
-## Your 19 December presentation should show
+## Research demonstration checklist
 
 1. A running three-worker system and live routing request.
 2. Code for WRR/LOR and the scheduler's immediate in-flight counters.
@@ -56,12 +56,12 @@ A program receives HTTP requests and chooses one of **three servers** to process
 
 ## Honest progress claim
 
-If all three days succeed, you can claim **working experimental infrastructure, baseline policies, preliminary CatBoost integration and an initial PRAS implementation**. You **cannot** claim the full six-condition × eight-seed evaluation, validated RQ2 error detection or conclusive evidence of improved latency.
+If all setup and comparison steps succeed, you can claim **working experimental infrastructure, baseline policies, preliminary CatBoost integration and an initial PRAS implementation**. You **cannot** claim the full six-condition × eight-seed evaluation, validated RQ2 error detection or conclusive evidence of improved latency.
 
 ## First terminal commands
 
 ```bash
-cd ~/Downloads/PRAS_Three_Day_Prototype
+cd "$HOME/Documents/SLIIT/Research/Implementation V2/PRAS_Adaptive_Load_Balancing"
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-local.txt
