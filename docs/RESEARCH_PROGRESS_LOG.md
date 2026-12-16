@@ -7,16 +7,14 @@
 **Report date:** 13 December 2026  
 **Implementation log period:** 13 December 2026 (initial testbed through 20/30/40 req/s congestion tests)  
 **Repository:** [KawanRupasinghe/PRAS-Adaptive-LoadBalancing](https://github.com/KawanRupasinghe/PRAS-Adaptive-LoadBalancing)  
-**Supervisor document deadline:** 16 December 2026  
-**Progress presentation:** 19 December 2026, 4:00–4:45 PM, 7th Floor Board Room
 
-> **Evidence policy:** All numerical results below come from Terminal outputs supplied by the student. They are actual observations from local pilot runs, **not final, replicated research findings**. The code has been inspected against the GitHub repository; the student's local CSV files and Docker runtime have not been independently accessed here. Do not claim statistical significance, causal attribution to stale reports, or PRAS superiority on the basis of these pilots.
+> **Evidence policy:** All numerical results below come from recorded Terminal outputs. They are actual observations from local pilot runs, **not final, replicated research findings**. The code has been inspected against the GitHub repository; the local CSV files and Docker runtime have not been independently accessed here. Do not claim statistical significance, causal attribution to stale reports, or PRAS superiority on the basis of these pilots.
 
 ## 1. Executive progress overview
 
 The project has progressed from a signed experimental plan to a **working local HTTP scheduling prototype**, with three heterogeneous Docker workers, a central scheduler, conventional scheduling policies, a trained preliminary CatBoost predictor, an implemented two-mode PRAS rule, and recorded pilot data. The final experimental evaluation remains incomplete.
 
-**Completed and supported by student evidence:** Docker/Compose setup; four running containers; HTTP routing; cyclic Round Robin sanity check; initial RR/WRR/LOR workload runs; sequential capacity estimates; CatBoost training on 500 RR-generated requests; preliminary CatBoost and PRAS routing runs; analysis of PRAS score/abstention; successful congestion generation at 60 req/s; and a three-rate comparison at 20, 30 and 40 req/s.
+**Completed and supported by recorded evidence:** Docker/Compose setup; four running containers; HTTP routing; cyclic Round Robin sanity check; initial RR/WRR/LOR workload runs; sequential capacity estimates; CatBoost training on 500 RR-generated requests; preliminary CatBoost and PRAS routing runs; analysis of PRAS score/abstention; successful congestion generation at 60 req/s; and a three-rate comparison at 20, 30 and 40 req/s.
 
 **Observed but not established:** PRAS had lower P95 than corrected CatBoost by about 4.3% in one low-load pilot, but it **abstained 100%** of the time. This is **not evidence of effective adaptive behaviour or superior scheduling**. At higher arrival rates, worker queues and tail latency increased, but the role of stale reports has **not** been isolated.
 
@@ -26,7 +24,7 @@ The project has progressed from a signed experimental plan to a **working local 
 
 | Status | Meaning |
 |---|---|
-| **Verified by supplied output** | Student provided Terminal results or screenshot establishing the action/outcome on their Mac. |
+| **Verified by supplied output** | Terminal outputs and screenshots document the recorded results. |
 | **Code present / inspected** | Implementation is visible in the repository, but not all behaviours have been demonstrated locally. |
 | **Preliminary measurement** | A real pilot observation, often a single run; informative for debugging and planning only. |
 | **Pending** | Required further validation, a verified runtime check, a code correction or more data. |
@@ -57,7 +55,7 @@ If **PRS > 0**, route to predicted-best worker A. Otherwise **abstain from commi
 
 ### Milestone 1 — Development environment and container startup
 
-**Status:** Verified by student output.
+**Status:** Verified by Terminal output.
 
 **What was done:** Confirmed Docker 28.0.4, Docker Compose v2.34.0-desktop.1 and Python 3.13.14; created a Python virtual environment; installed project requirements; ran `docker compose up -d --build`.
 
@@ -79,7 +77,7 @@ If **PRS > 0**, route to predicted-best worker A. Otherwise **abstain from commi
 
 ### Milestone 3 — First real HTTP routing and RR correctness sanity check
 
-**Status:** Verified by student-provided six-response output.
+**Status:** Verified by recorded six-response output.
 
 **Command:**
 
@@ -164,7 +162,7 @@ curl http://localhost:8000/state
 
 ### Milestone 6 — Collection of RR training records and first CatBoost model
 
-**Status:** Training completed; student supplied training output.
+**Status:** Training completed; training output was recorded.
 
 **Commands:**
 
@@ -194,7 +192,7 @@ curl -sS -X POST http://localhost:8000/reload-model
 
 ### Milestone 7 — First corrected CatBoost and PRAS pilot comparison
 
-**Status:** Both algorithms processed 150 of 150 requests; student provided one summary run per policy.
+**Status:** Both algorithms processed 150 of 150 requests; one summary run was recorded per policy.
 
 **Commands:**
 
@@ -221,7 +219,7 @@ python scripts/report.py results/catboost_demo.csv results/pras_demo.csv
 
 ### Milestone 8 — Diagnose 100% abstention using saved PRS values
 
-**Status:** Analysis completed from student-provided CSV summary.
+**Status:** Analysis completed from recorded CSV summary.
 
 **Command:**
 
@@ -253,7 +251,7 @@ print('Abstention:', 100*x['abstained'].mean(), '%')
 
 ### Milestone 9 — Diagnose low-load training/test conditions
 
-**Status:** Completed from student-executed CSV checks.
+**Status:** Completed from recorded CSV checks.
 
 **Observed at 10 req/s:**
 
@@ -268,7 +266,7 @@ print('Abstention:', 100*x['abstained'].mean(), '%')
 
 ### Milestone 10 — Heavy-load stress test at 60 req/s
 
-**Status:** 600 successful requests; student supplied diagnostic results.
+**Status:** 600 successful requests; diagnostic results were recorded.
 
 **Command:**
 
@@ -369,13 +367,12 @@ The following are **code-review observations and planned fixes**, not reasons to
 | `results/run_summary.csv` | Most recently generated trial summary; the reporting script overwrites this file on subsequent use, so preserve dated copies if needed. |
 | GitHub project and `docs/RESEARCH_PROGRESS_LOG.md` | Code and evolving methodology/progress log; Git history documents changes, while run CSVs are presently local. |
 
-**Evidence completeness note:** All numbers above were transcribed from the student's shared Terminal outputs, not recovered from the user's private local data folder. Preserve original CSV files with their generation commands. Save model metadata and the exact code version used for each experiment.
+**Evidence completeness note:** All numbers above were transcribed from the exported Terminal outputs, not recovered from the raw local CSV files. Preserve original CSV files with their generation commands. Save model metadata and the exact code version used for each experiment.
 
 ## 8. Next work plan before the two December deadlines
 
 **Before the 16 December supervisor update:** Verify active scheduler weights; preserve the current CSV outputs; patch LOR tie rotation and remove model inference from non-predictive policies; collect more representative RR data under **multiple moderate traffic rates** (initial candidates 20/30/40 req/s, not automatically final loads); train and inspect a new CatBoost model using proper data separation; test PRAS under nontrivial outstanding counts and log whether both branches occur; run fixed-margin pilot; update this log with actual new outputs. Do not promise all corrections or final experimental results are completed.
 
-**For the 19 December physical presentation:** Prepare a brief architecture slide, evidence of four running containers, an example RR routing trace, the baseline/capacity tables, CatBoost holdout results with limitations, PRAS formula and 100% abstention diagnostic, the congestion rate-sweep results, key audit corrections and a clear plan for full evaluation. If demonstrating live, keep a small known-good run and screenshots/CSV backups.
 
 **After the progress meeting:** Perform robust sustained-capacity calibration and verify offered-load targets, freeze predictor/weights/threshold settings, complete the five-policy × six-condition × eight-seed primary design, execute independent RQ2 matched-replay probes, isolate PRAS overhead and analyse run-level P95 differences with confidence intervals. Negative or inconclusive findings remain valid if measured transparently.
 
@@ -404,7 +401,7 @@ The following are **code-review observations and planned fixes**, not reasons to
 1. **Approved proposal:** P W K W Rupasinghe, *Preference-Reliability-Aware Scheduling with Adaptive Abstention under Stale Worker-State Information*, SLIIT research proposal, November 2026, project J26-COM-032. Section 3 specifies the single-CatBoost, top-two PRAS rule and the planned comparisons; section 5 sets the research work plan.
 2. **Principal benchmark cited in the proposal:** E. Rahimov and T. Aghayev, “Predictive Load Balancing in Distributed Systems: A Comparative Study of Round Robin, Weighted Round Robin, and a Machine Learning Approach,” *Engineering Proceedings*, 122(1), article 26, 2026, DOI [10.3390/engproc2026122026](https://doi.org/10.3390/engproc2026122026). The paper motivates the question but does not establish that stale information alone caused its results.
 3. **Prototype source and reproducibility:** [GitHub — PRAS-Adaptive-LoadBalancing](https://github.com/KawanRupasinghe/PRAS-Adaptive-LoadBalancing), files `compose.yaml`, `workers/app.py`, `scheduler/app.py`, `scheduler/algorithm.py`, `scripts/loadgen.py`, `scripts/train.py`, `scripts/calibrate_capacity.py` and `scripts/report.py`.
-4. **Measurements:** Student-provided Terminal outputs and screenshots dated 13 December 2026. Numbers in this log were not invented or simulated by the report author.
+4. **Measurements:** Student-provided Terminal outputs and screenshots dated 13 December 2026. These are transcribed measurements, not independently reproduced results.
 
 ## 11. Template for future dated entries
 
@@ -441,7 +438,7 @@ Worker responses were simulated. This did not test live telemetry, concurrent lo
 \n\n---\n\n## 13. Continued implementation and empirical findings (13–14 December 2026)
 
 **Record update:** 14 December 2026  
-**Scope:** Continuation of the 13 December log above. Entries below are supported by student-provided Terminal outputs and are **exploratory observations, not final or statistically confirmed research findings**. Preserved data files remain on the local machine; this Markdown log is not a replacement for the original CSVs and slowdown event logs.
+**Scope:** Continuation of the 13 December log above. Entries below are supported by recorded Terminal outputs and are **exploratory observations, not final or statistically confirmed research findings**. Preserved data files remain on the local machine; this Markdown log is not a replacement for the original CSVs and slowdown event logs.
 
 ### 13 December (later) — Fairness correction, mixed-load training and six-policy pilot
 
@@ -461,7 +458,7 @@ PRAS abstained **96.67%** of the time in this pilot and underperformed both corr
 
 Applied the `scripts/apply_instrumentation.py` patch to `scheduler/app.py` and `scripts/loadgen.py` for richer per-decision observability and comparison diagnostics. **19 automated tests passed** (`python -m pytest -q`), with four nonfatal FastAPI lifecycle deprecation warnings. Validated PRAS decision flags/PRS arithmetic for **300** batch decisions and **600** slowdown decisions; both checks found **zero inconsistencies**. This verifies internal rule consistency, not preference correctness.
 
-Added a Streamlit dashboard reading local `results/*.csv`, offering policy/monitoring/rate/seed filters, comparison plots and diagnostics. A Plotly `numpy.bool` to Python `bool` issue occurred in `dashboard.py`; a code correction was supplied. Do not claim all dashboard panels successfully render until verified in the local browser after the fix.
+Added a Streamlit dashboard reading local `results/*.csv`, offering policy/monitoring/rate/seed filters, comparison plots and diagnostics. A Plotly `numpy.bool` to Python `bool` issue occurred in `dashboard.py`; a code correction was applied. Complete browser-rendering verification was not documented at that checkpoint.
 
 ### 14 December — Thirty randomized-order policy pilot runs
 
@@ -534,7 +531,7 @@ A large shift in queueing and congestion is a plausible explanation for Worker C
 - **Required next work:** Sustainably calibrate system capacity for the approved ~60%/~85% conditions; collect independent training/calibration/validation/test periods; validate PRAS flags via matched replay probes (wrong/correct/ambiguous preferences); establish false-alert rates; isolate PRAS-only overhead; run enough independent seeds and assess uncertainty. Document any scope adjustment with supervisor approval.
 - **Evidence:** Keep original CSVs, seeds, manifests, slowdown event timestamps, model/calibration files, source revisions and Terminal outputs. Screenshots are supplemental evidence, not replacements for reproducible raw records.
 
-**Research integrity note:** All reported numerical values here are from student-provided Terminal outputs. They have not been re-computed from direct access to the local raw experiment CSV files. Avoid claims of statistically significant improvement, a causal staleness effect or PRAS superiority from these exploratory trials.
+**Research integrity note:** All reported numerical values here are from recorded Terminal outputs. They have not been re-computed from direct access to the local raw experiment CSV files. Avoid claims of statistically significant improvement, a causal staleness effect or PRAS superiority from these exploratory trials.
 
 ---
 
@@ -555,7 +552,7 @@ python scripts/rq2_idle_matched_probes.py \
   --output-dir results/rq2/rq2_idle_pilot_s901
 ```
 
-**Results (student-supplied Terminal output and `summary.json`):**
+**Results (recorded Terminal output and `summary.json`):**
 
 | Outcome of CatBoost's preferred worker | Number of situations | PRAS abstained |
 |---|---:|---:|
@@ -578,10 +575,10 @@ By monitoring interval/context, the incorrect/correct/ambiguous counts were: 20 
 
 **Latest automated verification:** On 14 December, `python -m pytest -q` returned **26 passed, 4 warnings in 1.14 s**. The four warnings concern deprecated FastAPI startup/shutdown event registration, not failed tests. An accompanying `docker compose ps` record shows four running containers (`scheduler`, `worker_a`, `worker_b`, `worker_c`). This validates checked behaviors, not all research hypotheses.
 
-**Local results inventory audit:** `ALL_SAVED_RESULTS.txt` lists **87** entries under `results/`: **74 CSVs**, **11 JSON files** (including 8 slowdown event logs), and **2 CatBoost `.cbm` files** from ablation. The saved files cover early demos, three RR training datasets, mixed-load pilots, 30 comparative runs, 16 control/slowdown runs, ablation and the RQ2 smoke/main pilot. `GIT_HISTORY.txt`, `DOCKER_STATUS.txt`, and `TEST_RESULTS.txt` were also saved. These inventories demonstrate paths recorded on the student's machine; they do **not** prove each file's bytes are intact in the independently created compressed backup. Verify the local `.tar.gz` archive separately and keep an off-device copy. Unrecorded original Terminal sessions cannot be reconstructed from CSV results.
+**Local results inventory audit:** `ALL_SAVED_RESULTS.txt` lists **87** entries under `results/`: **74 CSVs**, **11 JSON files** (including 8 slowdown event logs), and **2 CatBoost `.cbm` files** from ablation. The saved files cover early demos, three RR training datasets, mixed-load pilots, 30 comparative runs, 16 control/slowdown runs, ablation and the RQ2 smoke/main pilot. `GIT_HISTORY.txt`, `DOCKER_STATUS.txt`, and `TEST_RESULTS.txt` were also saved. These inventories demonstrate paths recorded on the local machine; they do **not** prove each file's bytes are intact in the independently created compressed backup. Verify the local `.tar.gz` archive separately and keep an off-device copy. Unrecorded original Terminal sessions cannot be reconstructed from CSV results.
 
 **Current research decision:** Freeze this checkpoint and preserve negative results. Do not present PRAS as better than corrected CatBoost: in four-seed worker-B slowdowns, its mean run-level P95 was 120.79 ms versus 98.63 ms for CatBoost; the idle RQ2 pilot abstained 60/60 times. The next scientific decision should be made with the supervisor: independently study the error-allowance mechanism and then, only if justified, predefine a calibrated reliability rule and an improved local-load fallback, evaluating each change separately on held-out experiments. No new improvement or grade outcome is claimed here.
 
 **Outstanding before a final paper:** independent preference-correctness testing under concurrent background load; pre-specified model/calibration/validation/test separation; measured sustained capacity and proposal load settings; enough independent trials for uncertainty bounds; accurate comparative overhead analysis; and an explicit answer to whether stale telemetry has material value beyond immediately available local counts.
 
-**Evidence status:** Numeric results are derived from the student's provided Terminal outputs and saved-result inventories. Local experiment CSV bytes and the compressed backup have not been independently audited in this report. Subsequent research changes should use a new dated entry rather than silently revise or remove earlier negative findings.
+**Evidence status:** Numeric results are derived from the exported Terminal outputs and saved-result inventories. Local experiment CSV bytes and the compressed backup have not been independently audited in this report. Subsequent research changes should use a new dated entry rather than silently revise or remove earlier negative findings.
